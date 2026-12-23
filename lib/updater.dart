@@ -77,24 +77,46 @@ class Updater {
   static String describeSource([String override = '']) => baseUrl(override) ?? '未配置';
 
   /// 拉取最新版本信息。返回 null 表示更新源上还没有发布任何版本（HTTP 404）。
+  ///
+  /// 默认的正式发布仓库走两条路：先读 Release 附带的 latest.json 清单
+  /// （静态资源，不限流，国内也更容易访问），读不到再走 GitHub API。
   static Future<UpdateInfo?> fetchLatest({String override = '', Duration timeout = const Duration(seconds: 12)}) async {
     final base = baseUrl(override);
     if (base == null) {
       throw UpdateException('还没有配置更新源。点下方「设置更新源」填入发布地址（GitHub 仓库 owner/repo 或自建地址）。');
     }
-    final url = Uri.parse('$base/releases/latest');
+    final custom = override.trim().isNotEmpty || kUpdateHost.trim().isNotEmpty;
+    if (!custom && base.startsWith('https://api.github.com/repos/')) {
+      final repo = base.substring('https://api.github.com/repos/'.length);
+      final manifestUrl = Uri.parse('https://github.com/$repo/releases/latest/download/latest.json');
+      try {
+        final body = await _getText(manifestUrl, timeout: timeout);
+        if (body != null) return parseRelease(body);
+      } catch (_) {
+        // 清单读不到或格式不对时回落到 GitHub API
+      }
+    }
+    final body = await _getText(Uri.parse('$base/releases/latest'), timeout: timeout);
+    if (body == null) return null;
+    return parseRelease(body);
+  }
+
+  /// GET 文本；404 返回 null，其余非 200 抛出带提示的 UpdateException。
+  static Future<String?> _getText(Uri url, {required Duration timeout}) async {
     final client = HttpClient()..connectionTimeout = timeout;
     try {
       final req = await client.getUrl(url).timeout(timeout);
       req.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
       req.headers.set(HttpHeaders.userAgentHeader, 'YZLedger/$kAppVersion');
+      req.followRedirects = true;
+      req.maxRedirects = 6;
       final resp = await req.close().timeout(timeout);
       final body = await resp.transform(utf8.decoder).join().timeout(timeout);
       if (resp.statusCode == 404) return null;
       if (resp.statusCode != 200) {
         throw UpdateException('更新源返回 ${resp.statusCode}，稍后再试');
       }
-      return parseRelease(body);
+      return body;
     } on UpdateException {
       rethrow;
     } on TimeoutException {
@@ -133,6 +155,9 @@ class Updater {
       }
     }
     apkUrl ??= data['apk_url']?.toString();
+    // 自建清单（Release 附带的 latest.json）把文件名和大小放在顶层
+    if (apkName.isEmpty) apkName = (data['apk_name'] ?? '').toString();
+    if (size == 0) size = int.tryParse('${data['size'] ?? 0}') ?? 0;
     if (apkUrl == null || apkUrl.isEmpty) throw UpdateException('这个版本没有附带 APK 安装包');
     final code = int.tryParse('${data['version_code'] ?? data['versionCode'] ?? 0}') ?? 0;
     return UpdateInfo(

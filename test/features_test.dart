@@ -526,6 +526,20 @@ void main() {
       expect(Updater.isNewer(info, current: kAppVersion, currentCode: kAppVersionCode), isTrue);
     });
 
+    test('解析 Release 附带的 latest.json 清单：版本、文件名、大小与说明都在顶层', () {
+      const body = '''
+{"version":"2.6.0","version_code":9,"apk_name":"YZLedger-2.6.0-arm64.apk","apk_url":"https://github.com/zyyjxy/yz-ledger/releases/download/v2.6.0/YZLedger-2.6.0-arm64.apk","size":30407779,"sha256":"abc","notes":"清单说明"}''';
+      final info = Updater.parseRelease(body);
+      expect(info.version, '2.6.0');
+      expect(info.versionCode, 9);
+      expect(info.name, 'YZLedger-2.6.0-arm64.apk');
+      expect(info.size, 30407779);
+      expect(info.sha256, 'abc');
+      expect(info.apkUrl, contains('/releases/download/v2.6.0/'));
+      expect(info.notes, '清单说明');
+      expect(Updater.isNewer(info, current: kAppVersion, currentCode: kAppVersionCode), isTrue);
+    });
+
     test('没有 APK 附件的版本与格式错误都会给出提示', () {
       expect(() => Updater.parseRelease('{"tag_name":"v9.0.0","assets":[]}'), throwsA(isA<UpdateException>()));
       expect(() => Updater.parseRelease('not json'), throwsA(isA<FormatException>()));

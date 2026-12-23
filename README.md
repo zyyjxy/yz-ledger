@@ -16,12 +16,16 @@
 - **资产**：净资产 = 总资产 − 总负债；资金账户（余额 = 期初 + 入账 − 支出，不计收支的记录同样改变余额）、负债账户；点账户查看全部流水（普通账户跳过不计收支，本身设为不计收支的账户全部计入）；账户可设备注、可设为「不计收支」。
 - **备忘录**：底部导航独立入口；备忘支持标题、正文、两级分类（大类 → 小类）；设置中可关闭备忘录入口，内容保留不删除；备忘录分类可增删改。
 - **设置**：支出/入账/备忘录分类管理（保存才生效，未保存离开会提示）、资金账户管理、导出 JSON（显示导出路径，可复制）、导入 JSON（默认列出导出目录，可选其他位置）、检查更新、清空记录、恢复默认。
-- **应用内更新**：从 GitHub Release 读取最新版本 → 显示更新说明 → 下载 → 调起系统安装器。
+- **应用内更新**：默认从本仓库 Release 读取最新版本（优先读 Release 附带的 `latest.json` 清单，读不到再走 GitHub API）→ 显示更新说明 → 下载 → 调起系统安装器。
 
 ## 应用内更新说明
 
-- 默认更新源：GitHub 仓库 `zyyjxy/yz-ledger`，对应接口 `https://api.github.com/repos/zyyjxy/yz-ledger/releases/latest`。
-- 也可以在 **设置 → 检查更新 → 设置更新源** 里手动填写 `owner/repo` 或自建地址（自建地址需提供 `GET <地址>/releases/latest`，返回与 GitHub Release 同结构的 JSON，APK 地址用 `assets[].browser_download_url` 或 `apk_url`）。
+- 默认更新源：GitHub 仓库 `zyyjxy/yz-ledger`（已写在 `lib/updater.dart` 的 `kUpdateRepo` 里，设置里「更新源」留空即用它）。
+- 读取顺序：
+  1. `https://github.com/zyyjxy/yz-ledger/releases/latest/download/latest.json` —— Release 附带的静态清单，不限流，国内也更容易访问；
+  2. 清单读不到时回落到 `https://api.github.com/repos/zyyjxy/yz-ledger/releases/latest`（GitHub API，匿名每小时 60 次）。
+- `latest.json` 结构：`version`、`version_code`、`apk_name`、`apk_url`、`size`、`sha256`、`notes`（见仓库里最新 Release 的附件）。
+- 也可以在 **设置 → 检查更新 → 设置更新源** 里手动填写 `owner/repo` 或自建地址（自建地址需提供 `GET <地址>/releases/latest`，返回与 GitHub Release 同结构的 JSON，APK 地址用 `assets[].browser_download_url` 或 `apk_url`）。手填的更新源优先于默认值。
 - 构建时可用 `--dart-define=UPDATE_REPO=owner/repo` 或 `--dart-define=UPDATE_HOST=https://...` 覆盖默认值。
 
 ### 发布新版本
@@ -29,7 +33,9 @@
 1. 把 `pubspec.yaml` 的 `version: 2.5.0+8` 改成新的版本号与构建号（构建号必须比旧版大）。
 2. 同步修改 `lib/updater.dart` 顶部的 `kAppVersion` / `kAppVersionCode`。
 3. 打包：`$env:LEDGER_ABI='arm64-v8a'; .\build.ps1 -Release`
-4. 在 GitHub 仓库创建 Release，Tag 写成 `vX.Y.Z`（与版本号一致），把 `build\app\outputs\flutter-apk\app-release.apk` 作为附件上传（建议命名 `YZLedger-X.Y.Z-arm64.apk`），正文写更新说明。
+4. 在 GitHub 仓库创建 Release，Tag 写成 `vX.Y.Z`（与版本号一致），上传两个附件：
+   - `YZLedger-X.Y.Z-arm64.apk`（`build\app\outputs\flutter-apk\app-release.apk`）；
+   - `latest.json`：`version` / `version_code` / `apk_name` / `apk_url`（`https://github.com/zyyjxy/yz-ledger/releases/download/vX.Y.Z/YZLedger-X.Y.Z-arm64.apk`）/ `size` / `sha256` / `notes`。
 5. 已装旧版的用户在「检查更新」里就能看到新版本并升级。
 
 > 注意：release 包目前用本机 debug 签名（`signingConfigs.getByName("debug")`），方便自用与自测。换电脑构建或以后改用正式签名时，签名不同会导致无法覆盖安装，需要卸载重装（会丢失本机数据，请先导出备份）。
